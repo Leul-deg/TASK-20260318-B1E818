@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:14
+    container_name: pure_backend_db
+    environment:
+      POSTGRES_DB: pure_backend
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pure_backend"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: pure_backend_app
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/pure_backend
+      SECRET_KEY: super-secret-key-change-me
+      ENCRYPTION_KEY: 2uGlfRzH5fW6P7W_ZC_hPImz4leYfRj7b2owP8ut5Cc=
+      ACCESS_TOKEN_EXPIRE_MINUTES: "30"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
