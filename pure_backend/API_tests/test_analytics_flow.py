@@ -3,7 +3,11 @@ from datetime import date
 import pytest
 
 
-async def _register_and_login(client, username, role):
+async def _register_and_login(client, username, role, create_admin_and_login=None):
+    if role == "admin":
+        assert create_admin_and_login is not None
+        return await create_admin_and_login(username)
+
     await client.post("/api/auth/register", json={"username": username, "password": "password123", "role": role})
     out = await client.post("/api/auth/login", json={"username": username, "password": "password123"})
     assert out.status_code == 200
@@ -11,8 +15,8 @@ async def _register_and_login(client, username, role):
 
 
 @pytest.mark.asyncio
-async def test_analytics_daily_and_export_permissions(client):
-    admin_token = await _register_and_login(client, "ana_admin", "admin")
+async def test_analytics_daily_and_export_permissions(client, create_admin_and_login):
+    admin_token = await _register_and_login(client, "ana_admin", "admin", create_admin_and_login)
     manager_token = await _register_and_login(client, "ana_mgr", "store_manager")
     cashier_token = await _register_and_login(client, "ana_cash", "cashier")
     ah = {"Authorization": f"Bearer {admin_token}"}

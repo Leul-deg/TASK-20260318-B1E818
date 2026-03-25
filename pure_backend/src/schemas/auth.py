@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from src.models.user import UserRole
 
@@ -9,6 +9,13 @@ class RegisterRequest(BaseModel):
     role: UserRole = UserRole.project_applicant
     phone_number: str | None = Field(default=None, max_length=50)
     id_number: str | None = Field(default=None, max_length=100)
+
+    @field_validator("role")
+    @classmethod
+    def validate_self_registration_role(cls, role: UserRole) -> UserRole:
+        if role == UserRole.admin:
+            raise ValueError("Admin accounts cannot be self-registered")
+        return role
 
 
 class LoginRequest(BaseModel):

@@ -9,13 +9,12 @@ async def _login(client, username, password):
 
 
 @pytest.mark.asyncio
-async def test_after_sales_create_approve_complete(client):
-    await client.post("/api/auth/register", json={"username": "as_admin", "password": "password123", "role": "admin"})
+async def test_after_sales_create_approve_complete(client, create_admin_and_login):
     await client.post(
         "/api/auth/register",
         json={"username": "as_manager", "password": "password123", "role": "store_manager"},
     )
-    admin_token = await _login(client, "as_admin", "password123")
+    admin_token = await create_admin_and_login("as_admin")
     manager_token = await _login(client, "as_manager", "password123")
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
     manager_headers = {"Authorization": f"Bearer {manager_token}"}
@@ -67,10 +66,9 @@ async def test_after_sales_create_approve_complete(client):
 
 
 @pytest.mark.asyncio
-async def test_after_sales_reject_flow(client):
-    await client.post("/api/auth/register", json={"username": "as_admin2", "password": "password123", "role": "admin"})
+async def test_after_sales_reject_flow(client, create_admin_and_login):
     await client.post("/api/auth/register", json={"username": "as_manager2", "password": "password123", "role": "store_manager"})
-    admin_token = await _login(client, "as_admin2", "password123")
+    admin_token = await create_admin_and_login("as_admin2")
     manager_token = await _login(client, "as_manager2", "password123")
     ah = {"Authorization": f"Bearer {admin_token}"}
     mh = {"Authorization": f"Bearer {manager_token}"}
@@ -93,9 +91,8 @@ async def test_after_sales_reject_flow(client):
 
 
 @pytest.mark.asyncio
-async def test_after_sales_idempotency(client):
-    await client.post("/api/auth/register", json={"username": "as_admin3", "password": "password123", "role": "admin"})
-    token = await _login(client, "as_admin3", "password123")
+async def test_after_sales_idempotency(client, create_admin_and_login):
+    token = await create_admin_and_login("as_admin3")
     h = {"Authorization": f"Bearer {token}"}
 
     suffix = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")

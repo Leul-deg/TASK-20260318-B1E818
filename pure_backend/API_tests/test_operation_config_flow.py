@@ -1,7 +1,11 @@
 import pytest
 
 
-async def _register_and_login(client, username, role):
+async def _register_and_login(client, username, role, create_admin_and_login=None):
+    if role == "admin":
+        assert create_admin_and_login is not None
+        return await create_admin_and_login(username)
+
     await client.post("/api/auth/register", json={"username": username, "password": "password123", "role": role})
     out = await client.post("/api/auth/login", json={"username": username, "password": "password123"})
     assert out.status_code == 200
@@ -9,8 +13,8 @@ async def _register_and_login(client, username, role):
 
 
 @pytest.mark.asyncio
-async def test_operation_config_crud_and_rollback_permissions(client):
-    admin_token = await _register_and_login(client, "cfg_admin", "admin")
+async def test_operation_config_crud_and_rollback_permissions(client, create_admin_and_login):
+    admin_token = await _register_and_login(client, "cfg_admin", "admin", create_admin_and_login)
     cashier_token = await _register_and_login(client, "cfg_cashier", "cashier")
     ah = {"Authorization": f"Bearer {admin_token}"}
     ch = {"Authorization": f"Bearer {cashier_token}"}

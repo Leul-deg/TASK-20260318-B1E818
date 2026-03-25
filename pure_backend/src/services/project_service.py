@@ -206,6 +206,16 @@ class ProjectService:
             after_snapshot={"status": "deactivated"},
         )
         await self.session.commit()
+
+        await self.notification_service.send_notification(
+            recipient_id=project.applicant_id,
+            event_type=NotificationEventType.contract_expiration,
+            object_id=project.id,
+            title="Project Deactivated",
+            message=f"Your project '{project.title}' has been deactivated.",
+            related_object_type="project",
+        )
+
         return await self.get_project(project_id, current_user)
 
     async def upload_attachment(

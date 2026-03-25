@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: pure_backend
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -19,11 +19,8 @@ services:
     container_name: pure_backend_app
     ports:
       - "8000:8000"
-    environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/pure_backend
-      SECRET_KEY: super-secret-key-change-me
-      ENCRYPTION_KEY: 2uGlfRzH5fW6P7W_ZC_hPImz4leYfRj7b2owP8ut5Cc=
-      ACCESS_TOKEN_EXPIRE_MINUTES: "30"
+    env_file:
+      - .env
     depends_on:
       db:
         condition: service_healthy

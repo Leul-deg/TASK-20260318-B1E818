@@ -7,12 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.models.after_sales import AfterSalesLine, AfterSalesOrder, AfterSalesStatus
+from src.models.notification import NotificationEventType
 from src.models.order import Order, OrderLine, OrderStatus
 from src.models.payment import PaymentMethod, PaymentRecord
 from src.models.user import User, UserRole
 from src.repositories.after_sales_repository import AfterSalesRepository
 from src.repositories.product_repository import ProductRepository
+from src.repositories.user_repository import UserRepository
 from src.services.audit_service import AuditService
+from src.services.notification_service import NotificationService
 from src.schemas.after_sales import AfterSalesCreateRequest
 
 
@@ -21,7 +24,9 @@ class AfterSalesService:
         self.session = session
         self.repository = AfterSalesRepository(session)
         self.product_repository = ProductRepository(session)
+        self.user_repository = UserRepository(session)
         self.audit_service = AuditService(session)
+        self.notification_service = NotificationService(session)
 
     async def create_request(
         self,
@@ -228,6 +233,26 @@ class AfterSalesService:
             after_snapshot={"status": "completed", "reverse_settlement": float(record.refund_amount)},
         )
         await self.session.commit()
+
+        original_order_total = self._money(Decimal(original_order.grand_total))
+        refund_amount = self._money(Decimal(record.refund_amount))
+        if original_order_total > Decimal("0") and refund_amount > self._money(original_order_total / Decimal("2")):
+            recipients = await self.user_repository.list_by_role(UserRole.store_manager)
+            if not recipients:
+                recipients = await self.user_repository.list_by_role(UserRole.admin)
+
+            for recipient in recipients:
+                await self.notification_service.send_notification(
+                    recipient_id=recipient.id,
+                    event_type=NotificationEventType.budget_alert,
+                    object_id=original_order.id,
+                    title="High-Value Return Alert",
+                    message=(
+                        f"A return of {refund_amount} was processed for order {original_order.order_number}."
+                    ),
+                    related_object_type="order",
+                )
+
         return await self.get_by_id(after_sales_id, current_user)
 
     async def reject(self, after_sales_id: int, reason: str | None, current_user: User) -> AfterSalesOrder:

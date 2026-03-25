@@ -15,6 +15,8 @@ os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 from src.dependencies import get_db
 from src.main import app
 from src.models import Base
+from src.models.user import User, UserRole
+from src.utils.security import hash_password
 
 TEST_DB_URL = "sqlite+aiosqlite:///./test_api.db"
 
@@ -54,3 +56,26 @@ async def client(test_session_factory) -> AsyncGenerator[AsyncClient, None]:
         yield test_client
 
     app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def create_admin_and_login(client, test_session_factory):
+    async def _create_admin_and_login(username: str, password: str = "password123") -> str:
+        async with test_session_factory() as session:
+            session.add(
+                User(
+                    username=username,
+                    hashed_password=hash_password(password),
+                    role=UserRole.admin,
+                    is_active=True,
+                    is_locked=False,
+                    failed_login_attempts=0,
+                )
+            )
+            await session.commit()
+
+        login = await client.post("/api/auth/login", json={"username": username, "password": password})
+        assert login.status_code == 200
+        return login.json()["access_token"]
+
+    return _create_admin_and_login

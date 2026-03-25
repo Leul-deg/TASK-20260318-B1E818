@@ -26,6 +26,24 @@ class AuthService:
         self.audit_service = AuditService(session)
 
     async def register(self, payload: RegisterRequest) -> User:
+        if payload.role == UserRole.admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin accounts cannot be self-registered",
+            )
+
+        allowed_roles = {
+            UserRole.cashier,
+            UserRole.store_manager,
+            UserRole.project_applicant,
+            UserRole.reviewer,
+        }
+        if payload.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid role for self-registration",
+            )
+
         existing_user = await self.user_repository.get_by_username(payload.username)
         if existing_user:
             raise HTTPException(
@@ -76,7 +94,11 @@ class AuthService:
                     detail="Account is locked. Contact support.",
                 )
 
-            if user.locked_until > now:
+            locked_until = user.locked_until
+            if locked_until.tzinfo is None:
+                locked_until = locked_until.replace(tzinfo=timezone.utc)
+
+            if locked_until > now:
                 raise HTTPException(
                     status_code=status.HTTP_423_LOCKED,
                     detail="Account is locked. Try again later.",
@@ -200,7 +222,17 @@ class AuthService:
             )
 
         now = datetime.now(timezone.utc)
-        if user.is_locked and user.locked_until and user.locked_until > now:
+        if user.is_locked and user.locked_until:
+            locked_until = user.locked_until
+            if locked_until.tzinfo is None:
+                locked_until = locked_until.replace(tzinfo=timezone.utc)
+            if locked_until > now:
+                raise HTTPException(
+                    status_code=status.HTTP_423_LOCKED,
+                    detail="User account is locked",
+                )
+
+        if user.is_locked and user.locked_until is None:
             raise HTTPException(
                 status_code=status.HTTP_423_LOCKED,
                 detail="User account is locked",

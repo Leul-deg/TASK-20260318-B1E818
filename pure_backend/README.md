@@ -4,17 +4,19 @@ FastAPI backend with async SQLAlchemy, PostgreSQL 14, Alembic migrations, JWT au
 
 ## Quick Start
 
+Copy `.env.example` to `.env` and fill in your values.
+
 ```bash
+cp .env.example .env
 docker compose up
 ```
 
 - Service URL: `http://localhost:8000`
 - API docs: `http://localhost:8000/docs`
 
-## Default Admin Credentials
+## Admin Account
 
-- Username: `admin`
-- Password: `admin123`
+Admin account is seeded during first migration. See `.env.example` for configuration.
 
 ## Tech Stack
 

@@ -3,15 +3,19 @@ from datetime import datetime, timezone
 import pytest
 
 
-async def _register_and_login(client, username, role):
+async def _register_and_login(client, username, role, create_admin_and_login=None):
+    if role == "admin":
+        assert create_admin_and_login is not None
+        return await create_admin_and_login(username)
+
     await client.post("/api/auth/register", json={"username": username, "password": "password123", "role": role})
     login = await client.post("/api/auth/login", json={"username": username, "password": "password123"})
     return login.json()["access_token"]
 
 
 @pytest.mark.asyncio
-async def test_full_order_flow_create_pay_settle(client):
-    token = await _register_and_login(client, "order_user", "admin")
+async def test_full_order_flow_create_pay_settle(client, create_admin_and_login):
+    token = await _register_and_login(client, "order_user", "admin", create_admin_and_login)
     headers = {"Authorization": f"Bearer {token}"}
 
     suffix = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
@@ -53,8 +57,8 @@ async def test_full_order_flow_create_pay_settle(client):
 
 
 @pytest.mark.asyncio
-async def test_split_payment_flow(client):
-    token = await _register_and_login(client, "order_split_user", "admin")
+async def test_split_payment_flow(client, create_admin_and_login):
+    token = await _register_and_login(client, "order_split_user", "admin", create_admin_and_login)
     headers = {"Authorization": f"Bearer {token}"}
 
     suffix = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")

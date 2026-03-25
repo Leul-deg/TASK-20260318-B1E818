@@ -2,14 +2,13 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_permission_checks_and_error_cases(client):
+async def test_permission_checks_and_error_cases(client, create_admin_and_login):
     await client.post("/api/auth/register", json={"username": "perm_cashier", "password": "password123", "role": "cashier"})
-    await client.post("/api/auth/register", json={"username": "perm_admin", "password": "password123", "role": "admin"})
 
     cashier_login = await client.post("/api/auth/login", json={"username": "perm_cashier", "password": "password123"})
-    admin_login = await client.post("/api/auth/login", json={"username": "perm_admin", "password": "password123"})
+    admin_token = await create_admin_and_login("perm_admin")
     cashier_headers = {"Authorization": f"Bearer {cashier_login.json()['access_token']}"}
-    admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
     # unauthorized
     unauth = await client.get("/api/orders")
@@ -81,3 +80,19 @@ async def test_non_admin_cannot_access_audit_logs(client):
 
     one_out = await client.get("/api/audit-logs/1", headers=headers)
     assert one_out.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_admin_can_read_audit_logs(client, create_admin_and_login):
+    admin_token = await create_admin_and_login("audit_admin_reader")
+    headers = {"Authorization": f"Bearer {admin_token}"}
+
+    listing = await client.get("/api/audit-logs", headers=headers)
+    assert listing.status_code == 200
+    payload = listing.json()
+    assert "items" in payload
+
+    if payload["items"]:
+        aid = payload["items"][0]["id"]
+        detail = await client.get(f"/api/audit-logs/{aid}", headers=headers)
+        assert detail.status_code == 200

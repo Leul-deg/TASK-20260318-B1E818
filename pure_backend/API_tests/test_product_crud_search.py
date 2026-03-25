@@ -62,9 +62,8 @@ async def test_product_update(client):
 
 
 @pytest.mark.asyncio
-async def test_product_soft_delete(client):
-    await client.post("/api/auth/register", json={"username": "admin_del", "password": "password123", "role": "admin"})
-    token = await _login(client, "admin_del", "password123")
+async def test_product_soft_delete(client, create_admin_and_login):
+    token = await create_admin_and_login("admin_del")
     headers = {"Authorization": f"Bearer {token}"}
 
     await client.post(
