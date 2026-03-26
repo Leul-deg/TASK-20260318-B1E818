@@ -1,4 +1,10 @@
+from datetime import datetime, timezone
+
 import pytest
+
+
+def _suffix() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
 
 
 @pytest.mark.asyncio
@@ -84,3 +90,17 @@ async def test_cannot_register_as_admin(client):
         json={"username": "forbidden_admin", "password": "password123", "role": "admin"},
     )
     assert resp.status_code in (403, 422)
+
+
+@pytest.mark.asyncio
+async def test_duplicate_registration_returns_409(client):
+    payload = {
+        "username": f"dup_user_conflict_{_suffix()}",
+        "password": "password123",
+        "role": "cashier",
+    }
+    first = await client.post("/api/auth/register", json=payload)
+    assert first.status_code == 200
+
+    second = await client.post("/api/auth/register", json=payload)
+    assert second.status_code == 409

@@ -13,6 +13,7 @@ from src.routers.features import router as features_router
 from src.routers.projects import router as projects_router
 from src.routers.promotions import router as promotions_router
 from src.routers.products import router as products_router
+from src.routers.shifts import router as shifts_router
 
 api_router = APIRouter()
 api_router.include_router(health_router, tags=["health"])
@@ -28,3 +29,4 @@ api_router.include_router(audit_logs_router)
 api_router.include_router(features_router)
 api_router.include_router(analytics_router)
 api_router.include_router(operation_config_router)
+api_router.include_router(shifts_router)

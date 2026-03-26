@@ -88,6 +88,8 @@ class FeatureService:
 
         value = await self.repository.get_latest_value(feature_id, entity_type, entity_id)
         if not value:
+            get_cold_value = getattr(self.repository, "get_cold_value", None)
+            cold_value = await get_cold_value(feature_id, entity_type, entity_id) if callable(get_cold_value) else None
             recalculated = self._recalculate(feature, entity_type, entity_id)
             now = datetime.now(timezone.utc)
             expires_at = now + timedelta(seconds=feature.ttl_seconds)
@@ -98,7 +100,10 @@ class FeatureService:
                 recalculated,
                 now,
                 expires_at,
-                lineage={"source": "recalculated"},
+                lineage={
+                    "source": "recalculated",
+                    "had_cold_history": cold_value is not None,
+                },
             )
             await self.session.commit()
             return {
@@ -116,6 +121,51 @@ class FeatureService:
 
         now = datetime.now(timezone.utc)
         is_hot = value.expires_at > now
+        if not is_hot:
+            archive_to_cold = getattr(self.repository, "archive_to_cold", None)
+            delete_hot_value = getattr(self.repository, "delete_hot_value", None)
+            if not callable(archive_to_cold) or not callable(delete_hot_value):
+                return {
+                    "id": value.id,
+                    "feature_id": value.feature_id,
+                    "entity_type": value.entity_type,
+                    "entity_id": value.entity_id,
+                    "value": value.value,
+                    "calculated_at": value.calculated_at,
+                    "expires_at": value.expires_at,
+                    "lineage": value.lineage,
+                    "status": "cold",
+                    "needs_recalculation": True,
+                }
+
+            await archive_to_cold(value, now)
+            await delete_hot_value(value)
+
+            recalculated = self._recalculate(feature, entity_type, entity_id)
+            expires_at = now + timedelta(seconds=feature.ttl_seconds)
+            stored = await self.repository.upsert_value(
+                feature_id,
+                entity_type,
+                entity_id,
+                recalculated,
+                now,
+                expires_at,
+                lineage={"source": "recalculated_from_cold"},
+            )
+            await self.session.commit()
+            return {
+                "id": stored.id,
+                "feature_id": stored.feature_id,
+                "entity_type": stored.entity_type,
+                "entity_id": stored.entity_id,
+                "value": stored.value,
+                "calculated_at": stored.calculated_at,
+                "expires_at": stored.expires_at,
+                "lineage": stored.lineage,
+                "status": "recalculated_from_cold",
+                "needs_recalculation": False,
+            }
+
         return {
             "id": value.id,
             "feature_id": value.feature_id,
@@ -135,13 +185,24 @@ class FeatureService:
         if not feature:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Feature definition not found")
 
-        stored = await self.repository.get_latest_value(feature_id, entity_type, entity_id)
+        hot_stored = await self.repository.get_latest_value(feature_id, entity_type, entity_id)
+        get_cold_value = getattr(self.repository, "get_cold_value", None)
+        cold_stored = await get_cold_value(feature_id, entity_type, entity_id) if callable(get_cold_value) else None
         recalculated = self._recalculate(feature, entity_type, entity_id)
-        stored_value = stored.value if stored else None
+        if hot_stored:
+            stored_value = hot_stored.value
+            stored_layer = "hot"
+        elif cold_stored:
+            stored_value = cold_stored.value
+            stored_layer = "cold"
+        else:
+            stored_value = None
+            stored_layer = "none"
         return {
             "stored_value": stored_value,
             "recalculated_value": recalculated,
             "consistent": stored_value == recalculated,
+            "stored_layer": stored_layer,
         }
 
     def _recalculate(self, feature: FeatureDefinition, entity_type: str, entity_id: str) -> dict:

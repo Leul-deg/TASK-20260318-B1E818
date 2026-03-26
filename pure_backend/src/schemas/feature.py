@@ -55,3 +55,4 @@ class FeatureVerifyResponse(BaseModel):
     stored_value: dict | None
     recalculated_value: dict
     consistent: bool
+    stored_layer: str

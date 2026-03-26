@@ -48,3 +48,17 @@ class FeatureValue(Base):
     lineage: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     feature: Mapped[FeatureDefinition] = relationship(back_populates="values")
+
+
+class FeatureValueCold(Base):
+    __tablename__ = "feature_values_cold"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    feature_id: Mapped[int] = mapped_column(ForeignKey("feature_definitions.id", ondelete="CASCADE"), nullable=False, index=True)
+    entity_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    value: Mapped[dict] = mapped_column(JSON, nullable=False)
+    calculated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lineage: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    archived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

@@ -9,6 +9,7 @@ from src.schemas.auth import (
     RegisterRequest,
     RegisterResponse,
     TokenResponse,
+    UserRoleUpdateRequest,
     UserProfileUpdateRequest,
     UserProfileResponse,
 )
@@ -86,6 +87,32 @@ async def update_me(
         current_user=current_user,
         phone_number=payload.phone_number,
         id_number=payload.id_number,
+        ip_address=request.client.host if request.client else None,
+    )
+    return UserProfileResponse(
+        id=updated.id,
+        username=updated.username,
+        role=updated.role,
+        is_active=updated.is_active,
+        is_locked=updated.is_locked,
+        phone_number=updated.phone_number,
+        id_number=updated.id_number,
+    )
+
+
+@router.put("/users/{user_id}/role", response_model=UserProfileResponse)
+async def change_user_role(
+    user_id: int,
+    payload: UserRoleUpdateRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role([UserRole.admin.value])),
+) -> UserProfileResponse:
+    service = AuthService(db)
+    updated = await service.change_user_role(
+        target_user_id=user_id,
+        new_role=payload.role,
+        current_user=current_user,
         ip_address=request.client.host if request.client else None,
     )
     return UserProfileResponse(

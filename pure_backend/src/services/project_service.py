@@ -5,13 +5,11 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.notification import NotificationEventType
+from src.events.dispatcher import event_dispatcher
 from src.models.project import Attachment, Project, ProjectStatus, ProjectVersion
 from src.models.user import User, UserRole
 from src.repositories.project_repository import ProjectRepository
-from src.repositories.user_repository import UserRepository
 from src.services.audit_service import AuditService
-from src.services.notification_service import NotificationService
 from src.schemas.project import ProjectCreateRequest, ProjectReviewRequest, ProjectSubmitRequest, ProjectUpdateRequest
 
 ALLOWED_ATTACHMENT_TYPES = {"application/pdf", "image/jpeg", "image/png"}
@@ -23,9 +21,7 @@ class ProjectService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.repository = ProjectRepository(session)
-        self.user_repository = UserRepository(session)
         self.audit_service = AuditService(session)
-        self.notification_service = NotificationService(session)
 
     async def create_project(self, payload: ProjectCreateRequest, current_user: User) -> Project:
         self._require_project_access_role(current_user)
@@ -130,16 +126,10 @@ class ProjectService:
         )
         await self.session.commit()
 
-        reviewers = await self.user_repository.list_by_role(UserRole.reviewer)
-        for reviewer in reviewers:
-            await self.notification_service.send_notification(
-                recipient_id=reviewer.id,
-                event_type=NotificationEventType.pending_approval,
-                object_id=project.id,
-                title="Project Pending Review",
-                message=f"Project '{project.title}' has been submitted and awaits your review.",
-                related_object_type="project",
-            )
+        await event_dispatcher.publish(
+            "project_submitted",
+            {"project_id": project.id, "title": project.title},
+        )
 
         return await self.get_project(project_id, current_user)
 
@@ -172,15 +162,25 @@ class ProjectService:
             before_snapshot={"status": "under_review"},
             after_snapshot={"status": project.status.value},
         )
+        await self.audit_service.log_action(
+            user_id=current_user.id,
+            action="project_permission_change",
+            resource_type="project",
+            resource_id=project.id,
+            ip_address=getattr(current_user, "request_ip", None),
+            before_snapshot={"status": "under_review"},
+            after_snapshot={"status": project.status.value},
+        )
         await self.session.commit()
 
-        await self.notification_service.send_notification(
-            recipient_id=project.applicant_id,
-            event_type=NotificationEventType.review_completed,
-            object_id=project.id,
-            title="Project Review Update",
-            message=f"Your project '{project.title}' has been {project.status.value}.",
-            related_object_type="project",
+        await event_dispatcher.publish(
+            "project_reviewed",
+            {
+                "project_id": project.id,
+                "applicant_id": project.applicant_id,
+                "title": project.title,
+                "status": project.status.value,
+            },
         )
 
         return await self.get_project(project_id, current_user)
@@ -207,13 +207,13 @@ class ProjectService:
         )
         await self.session.commit()
 
-        await self.notification_service.send_notification(
-            recipient_id=project.applicant_id,
-            event_type=NotificationEventType.contract_expiration,
-            object_id=project.id,
-            title="Project Deactivated",
-            message=f"Your project '{project.title}' has been deactivated.",
-            related_object_type="project",
+        await event_dispatcher.publish(
+            "project_deactivated",
+            {
+                "project_id": project.id,
+                "applicant_id": project.applicant_id,
+                "title": project.title,
+            },
         )
 
         return await self.get_project(project_id, current_user)

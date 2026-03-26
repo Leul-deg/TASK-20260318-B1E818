@@ -48,6 +48,10 @@ class UserProfileUpdateRequest(BaseModel):
     id_number: str | None = Field(default=None, max_length=100)
 
 
+class UserRoleUpdateRequest(BaseModel):
+    role: UserRole
+
+
 class RegisterResponse(BaseModel):
     id: int
     username: str

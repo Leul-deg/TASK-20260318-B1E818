@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.feature import FeatureDefinition, FeatureValue
+from src.models.feature import FeatureDefinition, FeatureValue, FeatureValueCold
 
 
 class FeatureRepository:
@@ -81,3 +81,36 @@ class FeatureRepository:
         self.session.add(item)
         await self.session.flush()
         return item
+
+    async def archive_to_cold(self, value: FeatureValue, archived_at: datetime) -> FeatureValueCold:
+        cold_item = FeatureValueCold(
+            feature_id=value.feature_id,
+            entity_type=value.entity_type,
+            entity_id=value.entity_id,
+            value=value.value,
+            calculated_at=value.calculated_at,
+            expires_at=value.expires_at,
+            lineage=value.lineage,
+            archived_at=archived_at,
+        )
+        self.session.add(cold_item)
+        await self.session.flush()
+        return cold_item
+
+    async def get_cold_value(self, feature_id: int, entity_type: str, entity_id: str) -> FeatureValueCold | None:
+        stmt = (
+            select(FeatureValueCold)
+            .where(
+                FeatureValueCold.feature_id == feature_id,
+                FeatureValueCold.entity_type == entity_type,
+                FeatureValueCold.entity_id == entity_id,
+            )
+            .order_by(FeatureValueCold.archived_at.desc())
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def delete_hot_value(self, value: FeatureValue) -> None:
+        await self.session.delete(value)
+        await self.session.flush()

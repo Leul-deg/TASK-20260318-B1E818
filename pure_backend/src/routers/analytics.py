@@ -39,10 +39,10 @@ async def export_analytics(
     _require_analytics_role(current_user)
     if end_date < start_date:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="end_date must be >= start_date")
+
     service = AnalyticsService(db)
-    csv_data = await service.export_csv(start_date, end_date)
     return StreamingResponse(
-        iter([csv_data]),
+        service.export_csv_stream(start_date, end_date),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=operation_analytics.csv"},
+        headers={"Content-Disposition": "attachment; filename=analytics.csv"},
     )

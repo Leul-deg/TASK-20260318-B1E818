@@ -1,9 +1,15 @@
+from datetime import datetime, timezone
+
 import pytest
 
 
 async def _login(client, username, password):
     resp = await client.post("/api/auth/login", json={"username": username, "password": password})
     return resp.json()["access_token"]
+
+
+def _suffix() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
 
 
 @pytest.mark.asyncio
@@ -93,3 +99,47 @@ async def test_search_returns_empty_for_no_match(client):
     out = await client.get("/api/products/search?q=this-does-not-exist", headers=headers)
     assert out.status_code == 200
     assert out.json() == []
+
+
+@pytest.mark.asyncio
+async def test_duplicate_barcode_returns_409(client):
+    suffix = _suffix()
+    username = f"manager_dup_barcode_{suffix}"
+    await client.post(
+        "/api/auth/register",
+        json={"username": username, "password": "password123", "role": "store_manager"},
+    )
+    token = await _login(client, username, "password123")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    create_one = await client.post(
+        "/api/products",
+        headers=headers,
+        json={
+            "barcode": f"BC-DUP-409-{suffix}",
+            "pinyin_code": "dup",
+            "internal_code": f"SKU-DUP-409-A-{suffix}",
+            "name": "Duplicate A",
+            "price": "9.00",
+            "category": "Test",
+            "stock": 5,
+            "status": "active",
+        },
+    )
+    assert create_one.status_code == 201
+
+    create_two = await client.post(
+        "/api/products",
+        headers=headers,
+        json={
+            "barcode": f"BC-DUP-409-{suffix}",
+            "pinyin_code": "dup2",
+            "internal_code": f"SKU-DUP-409-B-{suffix}",
+            "name": "Duplicate B",
+            "price": "11.00",
+            "category": "Test",
+            "stock": 3,
+            "status": "active",
+        },
+    )
+    assert create_two.status_code == 409

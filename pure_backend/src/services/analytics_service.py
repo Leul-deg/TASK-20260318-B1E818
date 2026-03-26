@@ -1,5 +1,5 @@
+from collections.abc import AsyncIterator
 from datetime import date, datetime, time, timedelta
-from io import StringIO
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,18 +34,14 @@ class AnalyticsService:
             "dispute_rate": round(dispute_rate, 2),
         }
 
-    async def export_csv(self, start_date: date, end_date: date) -> str:
-        # NOTE: this currently builds the full CSV in memory before streaming.
-        output = StringIO()
-        output.write("date,transaction_volume,total_revenue,conversion_rate,active_users,dispute_rate\n")
+    async def export_csv_stream(self, start_date: date, end_date: date) -> AsyncIterator[str]:
+        yield "date,transaction_volume,total_revenue,conversion_rate,active_users,dispute_rate\n"
 
         current = start_date
         while current <= end_date:
             row = await self.daily_metrics(current)
-            output.write(
+            yield (
                 f"{row['date']},{row['transaction_volume']},{row['total_revenue']},"
                 f"{row['conversion_rate']},{row['active_users']},{row['dispute_rate']}\n"
             )
             current += timedelta(days=1)
-
-        return output.getvalue()

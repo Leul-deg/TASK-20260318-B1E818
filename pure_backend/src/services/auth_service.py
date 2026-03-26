@@ -283,6 +283,38 @@ class AuthService:
         await self.log_sensitive_field_access(current_user.id, current_user)
         return current_user
 
+    async def change_user_role(
+        self,
+        target_user_id: int,
+        new_role: UserRole,
+        current_user: User,
+        ip_address: str | None = None,
+    ) -> User:
+        target_user = await self.user_repository.get_by_id(target_user_id)
+        if not target_user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found",
+            )
+
+        old_role = target_user.role
+        if old_role == new_role:
+            return target_user
+
+        target_user.role = new_role
+        await self.audit_service.log_action(
+            user_id=current_user.id,
+            action="permission_change",
+            resource_type="user",
+            resource_id=target_user.id,
+            ip_address=ip_address,
+            before_snapshot={"role": old_role.value},
+            after_snapshot={"role": new_role.value},
+        )
+        await self.session.commit()
+        await self.session.refresh(target_user)
+        return target_user
+
 
 def parse_roles(allowed_roles: list[str]) -> set[UserRole]:
     parsed_roles: set[UserRole] = set()
